@@ -1,7 +1,7 @@
 """tix --mini — narrow-pane ticket reader.
 
 A stripped-down sibling of `tui.py`: newest `created:` first, in-flight
-(active/review) work under an `IN FLIGHT (n)` header, everything else under
+(in-progress/in-review) work under an `IN FLIGHT (n)` header, everything else under
 `BACKLOG (n)` (git-watch-style section headers). Epic children
 group indented under their epic row — done children stay visible until the
 whole epic is finished, then the group drops. ↑/↓ to move, Enter opens the
@@ -20,6 +20,7 @@ from .tui import (
     CANCELLED_STATUSES,
     DEFAULT_STATUS_META,
     DONE_STATUSES,
+    IN_PROGRESS_STATUSES,
     STATUS_META,
     TICKET_DIRS,
     dir_signature,
@@ -40,7 +41,7 @@ _CANCELLED = {s.lower() for s in CANCELLED_STATUSES}
 
 # In-flight statuses sort above the divider. Lowercase compare — covers the
 # pre-migration title-case aliases (`In Progress`, `In Review`).
-_IN_FLIGHT = {"active", "review", "in progress", "in review"}
+_IN_FLIGHT = {"in-progress", "in-review", "active", "review", "in progress", "in review"}
 
 class Header:
     """Non-selectable section header row (git-watch style: bold colored name,
@@ -81,7 +82,7 @@ def build_rows(tickets):
 
     Two sections, newest `created:` first within each (missing `created`
     (0.0) sinks via -created negation; ties broken by id): in-flight
-    (active/review) under an `IN FLIGHT` Header row, the rest under
+    (in-progress/in-review) under an `IN FLIGHT` Header row, the rest under
     `BACKLOG`. A section's header only appears when the section is
     non-empty; a blank SPACER row separates the two when both render.
 
@@ -158,7 +159,7 @@ def _status_meta(ticket):
 def _toggle_status(ticket, ch):
     cur = ticket.status
     if ch == ord("i"):
-        new = "open" if cur.lower() == "active" else "active"
+        new = "open" if cur.lower() in IN_PROGRESS_STATUSES else "in-progress"
     elif ch == ord("b"):
         new = "open" if cur.lower() == "draft" else "draft"
     elif ch == ord("d"):

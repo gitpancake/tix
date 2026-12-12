@@ -214,7 +214,7 @@ def test_preload_hook_noop_when_unset(monkeypatch):
 
 def test_status_vocab_pinned():
     from tix import tui
-    canonical = {"active", "open", "draft", "done", "cancelled", "canceled", "merged"}
+    canonical = {"in-progress", "in-review", "active", "review", "open", "draft", "done", "cancelled", "canceled", "merged"}
     keys = set(tui.STATUS_META.keys())
     assert canonical <= keys, "status vocab regressed"
 
@@ -278,7 +278,7 @@ def test_off_vocab_status_folds_onto_other_chip(monkeypatch, tmp_path):
     from tix import tui
     assert tui.filter_chip("blocked") == "other"
     assert tui.filter_chip("") == "other"
-    assert tui.filter_chip("active") == "active"
+    assert tui.filter_chip("active") == "in-progress"
     assert tui.filter_chip("In Progress") == "In Progress"
 
     app = tui.App()
@@ -430,3 +430,49 @@ def test_pickup_git_sync_skips_unborn_repo(monkeypatch, tmp_path, capfd):
     captured = capfd.readouterr()
     assert captured.out == ""
     assert captured.err == ""
+
+
+def test_linear_words_are_canonical_and_aliases_fold():
+    from tix import tui
+    assert tui.STATUS_META["in-progress"][0] == tui.STATUS_META["active"][0]
+    assert tui.STATUS_META["in-review"] == tui.STATUS_META["review"]
+    assert tui.filter_chip("in-review") == "in-review"
+    assert tui.filter_chip("review") == "in-review"
+    assert tui.filter_chip("in-progress") == "in-progress"
+    assert tui.filter_chip("active") == "in-progress"
+    assert "in-progress" in tui.FILTER_ORDER and "in-review" in tui.FILTER_ORDER
+    assert "active" not in tui.FILTER_ORDER and "review" not in tui.FILTER_ORDER
+
+
+def test_pickup_and_pin_write_in_progress(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from tix import tui
+
+    for name in ("def_prog_mode", "endwin", "reset_prog_mode"):
+        monkeypatch.setattr(tui.curses, name, lambda: None)
+    monkeypatch.setattr(tui, "run_pickup_git_sync", lambda: None)
+    monkeypatch.setattr(
+        tui.subprocess, "run",
+        lambda *a, **k: SimpleNamespace(returncode=0, stdout="", stderr=""),
+    )
+    wrote = []
+    monkeypatch.setattr(tui, "write_status", lambda *a: wrote.append(a[1]))
+    ticket = SimpleNamespace(is_epic=False, slug="t", path=tmp_path / "t.md",
+                             status="open", root=None)
+    monkeypatch.setattr(tui, "pickup_env", lambda t: {})
+    tui.pickup_ticket(None, ticket)
+    assert wrote == ["in-progress"]
+
+    wrote.clear()
+    app = tui.App.__new__(tui.App)
+    app.rebuild = lambda: None
+    app.reselect_path = lambda p: None
+    ticket.status = "open"
+    app.toggle_inprogress(ticket)
+    assert wrote == ["in-progress"]
+    app.toggle_inprogress(ticket)
+    assert wrote == ["in-progress", "open"]
+    ticket.status = "active"
+    app.toggle_inprogress(ticket)
+    assert wrote[-1] == "open"

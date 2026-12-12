@@ -11,7 +11,7 @@
 
 ## Invariants
 
-1. **No *derived* status writes from tix.** The only frontmatter mutations are direct user actions: `i`/`d`/`x` sticky pins and `p` pickup (writes `active`). None of these derive state from external signals — that stays the reconciler's job (`TIX_PRELOAD_HOOK`). Don't add filesystem/git inspection to tix's write paths.
+1. **No *derived* status writes from tix.** The only frontmatter mutations are direct user actions: `i`/`d`/`x` sticky pins and `p` pickup (writes `in-progress`). None of these derive state from external signals — that stays the reconciler's job (`TIX_PRELOAD_HOOK`). Don't add filesystem/git inspection to tix's write paths.
 2. **Stdlib-only.** No PyYAML, no `rich`, no `prompt_toolkit`. Adds startup latency we don't accept. Frontmatter parser is intentionally line-based; preserve that contract.
 3. **Filename = slug.** Never derive a slug from frontmatter `id:` or filename munging. `path.stem` is authoritative.
 4. **Filesystem = DB.** No `.tix-cache`, no SQLite. `ACTIVE_LANES_FILE` is an *optional read-only* sidecar — tix consumes it if present (a preload hook might populate it) but never writes it itself.
@@ -21,12 +21,12 @@
 
 ## Status vocab (pinned)
 
-`active`, `open`, `draft`, `done`, `cancelled`. Adding one requires changes in two places:
+`draft`, `open`, `in-progress`, `in-review`, `done`, `cancelled` — Linear's words, matching `linear-brief.py`. Adding one requires changes in two places:
 
 - `tui.py` → `STATUS_META`, `FILTER_ORDER`
 - `docs/ticket-schema.md` → contract update
 
-Pre-migration title-case variants (`In Progress`, `Todo`, etc.) are kept as read-only aliases — don't extend that set.
+`active`, `review`, and the pre-migration title-case variants (`In Progress`, `Todo`, etc.) are read-only aliases — don't extend that set further.
 
 `other` is a **synthetic filter chip, not a status** — `filter_chip()` folds any blank/off-vocab `status:` onto it so junk-status tickets stay findable instead of hiding under `All`. It's deliberately absent from `STATUS_META` (that absence is what makes it the fallback, rendered `?` via `DEFAULT_STATUS_META`) — don't add a `STATUS_META["other"]` entry. The `b` key toggles `draft`↔`open`, the only keyboard route into the backlog states and the way to normalize an `other` ticket.
 
