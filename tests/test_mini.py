@@ -269,3 +269,12 @@ def test_main_routes_project_mini(monkeypatch, tmp_path):
     monkeypatch.setattr(tui, "main", lambda: 99)
     assert entry.main(["proj", "--mini"]) == 0
     assert flags["mini"] == 1
+
+
+def test_linear_words_sort_in_flight(monkeypatch, tmp_path):
+    tree = tmp_path / "tickets"
+    _write(tree, "area/a.md", "in-progress", "2026-01-01T00:00:00Z")
+    _write(tree, "area/b.md", "in-review", "2026-05-02T00:00:00Z")
+    _write(tree, "area/c.md", "open", "2026-05-02T00:00:00Z")
+    mini, rows = _load(monkeypatch, tree)
+    assert _slugs(mini, rows)[:3] == ["IN FLIGHT", "b", "a"]

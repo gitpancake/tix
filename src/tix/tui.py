@@ -113,6 +113,8 @@ META_FILES = {"README.md", "_TEMPLATE.md", "_EPIC-TEMPLATE.md", "_CHILD-TEMPLATE
 # status label -> (icon, color name, sort rank). Lowercase keys are the current
 # schema ($TICKETS_DIR/README.md); title-case keys are legacy (pre-migration).
 STATUS_META = {
+    "in-progress": ("◐", "inprogress", 0),
+    "in-review":   ("◑", "inreview", 1),
     "active":      ("◐", "inprogress", 0),
     "review":      ("◑", "inreview", 1),
     "open":        ("○", "todo", 2),
@@ -134,17 +136,20 @@ DEFAULT_STATUS_META = ("?", "muted", 9)
 # otherwise only ever surface under `All` and read as inert white rows. `?` +
 # this chip flag them as needing triage; `b`/`i`/`d`/`x` normalize them.
 OTHER_CHIP = "other"
-FILTER_ORDER = ["active", "review", "open", "draft", "done", "cancelled",
+FILTER_ORDER = ["in-progress", "in-review", "open", "draft", "done", "cancelled",
                 OTHER_CHIP, "In Progress", "In Review", "Todo", "Backlog"]
 CANCELLED_STATUSES = {"cancelled", "canceled", "Cancelled", "Canceled"}
 # Read-only done aliases (lowercase compare) — reconcilers/PR tooling may
 # write `merged`; tix treats it as `done` everywhere but never rewrites it.
 DONE_STATUSES = {"done", "merged"}
+# Read-only aliases onto Linear's words (`linear-brief.py` is the reference).
+IN_PROGRESS_STATUSES = {"in-progress", "active"}
+STATUS_CHIP_ALIASES = {"active": "in-progress", "review": "in-review"}
 
 
 def filter_chip(status):
     """Fold status aliases onto their canonical filter chip so done-ish
-    (`merged`, `Done`) and cancelled-ish (`canceled`, `Cancelled`) tickets
+    (`merged`, `Done`), `active`/`review`, and cancelled-ish (`canceled`, `Cancelled`) tickets
     ride the `done`/`cancelled` chips instead of vanishing. Blank or off-vocab
     statuses fold onto `other` so they're filterable, not stranded under `All`."""
     if status.lower() in DONE_STATUSES:
@@ -153,7 +158,7 @@ def filter_chip(status):
         return "cancelled"
     if status not in STATUS_META:
         return OTHER_CHIP
-    return status
+    return STATUS_CHIP_ALIASES.get(status, status)
 
 # Split-pane thresholds. Below the combined minimum, preview is hidden and
 # the list reclaims the full width.
@@ -203,7 +208,7 @@ FILTER + SEARCH
                    modes: priority (default), date (newest first)
 
 TICKET ACTIONS
-  p              pickup → mark active + wt <slug> (agent per TIX_PICKUP_AGENTS)
+  p              pickup → mark in-progress + wt <slug> (agent per TIX_PICKUP_AGENTS)
                  refused on an epic — pick up its children individually
                  (suspend curses, run, return)
   e              edit brief in $EDITOR; reload after
@@ -211,7 +216,7 @@ TICKET ACTIONS
   n              new ticket → $EDITOR scratch → claude "/scope <text>"
   N              new from clipboard (pbpaste) → $EDITOR → claude "/scope"
   +/= / -        raise / lower priority (P0..P3, blank); writes frontmatter
-  i              toggle in-progress (sticky: pins `active` without a lane)
+  i              toggle in-progress (sticky: pins `in-progress` without a lane)
   b              toggle draft  (draft ↔ open; normalizes off-vocab statuses)
   d              toggle done   (sticky: trumps reconciler)
   x              toggle cancel (sticky terminal; ticket hides from default views)
@@ -228,13 +233,13 @@ HIDE RULES
   done       hidden everywhere except `done` chip
   merged     read-only alias of done — same icon, same hiding, same chip
   other      blank / off-vocab status; `?` icon, rides the `other` chip
-  All chip shows every in-flight state (active / review / open / draft / other).
+  All chip shows every in-flight state (in-progress / in-review / open / draft / other).
 
 STATUS LIFECYCLE
   draft → backlog state; sticky `b` mark (draft ↔ open)
   open → ready to pick up; /scope plants it
-  active → derived from live worktree / branch, OR sticky `i` mark in tix
-  review → derived from an open, unmerged PR for the slug's branch
+  in-progress → derived from live worktree / branch, OR sticky `i` mark in tix
+  in-review → derived from an open, unmerged PR for the slug's branch
   done → derived from merged PR OR sticky `d` mark in tix
   cancelled → sticky `x` mark; trumps every derived signal
   other → blank or unrecognized status; normalize with b / i / d / x
@@ -668,7 +673,7 @@ def run_pickup_git_sync():
 
 def pickup_ticket(stdscr, ticket):
     """Suspend curses, fetch+ff main, spawn `wt <slug>`, restore curses.
-    Writes status=active on the ticket brief. Shared between default tix (`p`)
+    Writes status=in-progress on the ticket brief. Shared between default tix (`p`)
     and mini (`p`)."""
     wt = shutil.which("wt") or "wt"
     curses.def_prog_mode()
@@ -690,8 +695,8 @@ def pickup_ticket(stdscr, ticket):
                 print("tix: cwd is not a git repo — run tix from a repo root.")
                 input("press enter to return…")
             else:
-                write_status(ticket.path, "active")
-                ticket.status = "active"
+                write_status(ticket.path, "in-progress")
+                ticket.status = "in-progress"
                 run_pickup_git_sync()
                 subprocess.run([wt, ticket.slug], env=pickup_env(ticket))
     except (OSError, subprocess.SubprocessError):
@@ -932,7 +937,7 @@ class App:
             y += 1
         # In-progress block: only for tickets the reconciler marked `active`.
         # Sidecar lookup is O(1); agent-state is one tiny file read per draw.
-        if t.status == "active" and t.slug in self.lanes and y - y0 < h:
+        if t.status in IN_PROGRESS_STATUSES and t.slug in self.lanes and y - y0 < h:
             lane = self.lanes[t.slug]
             y += 1
             if y - y0 >= h:
@@ -1402,10 +1407,10 @@ class App:
         self.reselect_path(path)
 
     def toggle_inprogress(self, ticket):
-        """Flip active ↔ open in place. Sticky in the reconciler so a manual
+        """Flip in-progress ↔ open in place. Sticky in the reconciler so a manual
         mark survives without a live worktree — useful when work is happening
         outside a `wt` lane (direct branch checkout, paired work, etc)."""
-        new_status = "open" if ticket.status.lower() == "active" else "active"
+        new_status = "open" if ticket.status.lower() in IN_PROGRESS_STATUSES else "in-progress"
         write_status(ticket.path, new_status)
         ticket.status = new_status
         path = ticket.path

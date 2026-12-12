@@ -8,7 +8,7 @@ Keyboard-driven terminal ticket explorer for a tree of markdown briefs. Linear-l
 
 ```
 LANES                         STATE              CTX
-◐ P1 teams-error-mapping      active              74K
+◐ P1 teams-error-mapping      in-progress             74K
 ○ P0 oauth-rotation-plan      open                —
 ●    audit-logs-rollout       done                —
 ```
@@ -102,7 +102,7 @@ quits. No filters, no groups, no rescope — use plain `tix` for that.
 | `/` | Filter |
 | `e` | Edit in `$EDITOR` |
 | `p` | Pickup → `wt <slug>` |
-| `i` | Pin status `active` |
+| `i` | Pin status `in-progress` |
 | `d` | Pin status `done` |
 | `x` | Pin status `cancelled` |
 | `l` | Set/clear `label:` |
@@ -139,7 +139,7 @@ Full contract: [`docs/ticket-schema.md`](docs/ticket-schema.md).
 
 - **Filename is the slug.** `teams-error-mapping.md`, never `PROJ-123.md`.
 - **Epic = folder.** A directory containing `_epic.md` is an epic; numbered children (`01-foo.md`, `02-bar.md`) are its stories.
-- **Status vocab is pinned:** `active`, `open`, `draft`, `done`, `cancelled`.
+- **Status vocab is pinned:** `draft`, `open`, `in-progress`, `in-review`, `done`, `cancelled`.
 
 ## Configuration
 
@@ -170,7 +170,7 @@ The hook runs once before the TUI is drawn. Its stdout/stderr are discarded — 
 
 The `r` key in the TUI re-runs the hook and reloads.
 
-A reference implementation (filesystem + git + `gh`) lives in [gitpancake/.dotfiles](https://github.com/gitpancake/.dotfiles) as `claude/scripts/ticket-status-sync.py` — it derives `active` from live worktrees and `done` from merged PRs. Copy it, fork it, replace it.
+A reference implementation (filesystem + git + `gh`) lives in [gitpancake/.dotfiles](https://github.com/gitpancake/.dotfiles) as `claude/scripts/ticket-status-sync.py` — it derives `in-progress` from live worktrees and `done` from merged PRs. Copy it, fork it, replace it.
 
 ## Optional integrations
 

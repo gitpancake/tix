@@ -57,7 +57,7 @@ area or just an epic that belongs inside an existing one.
 
 ```yaml
 ---
-status: open               # active | open | draft | done | cancelled
+status: open               # draft | open | in-progress | in-review | done | cancelled
 priority: P1               # P0 | P1 | P2 | P3 (blank = unprioritized)
 label: backend             # optional one-line display/filter tag
 area: integrations         # one of the configured areas
@@ -74,8 +74,9 @@ on a single line.
 - `draft` — scoped, not yet refined. The cheapest possible "I might want this."
   Toggle it with `tix`'s `b` key (`draft` ↔ `open`).
 - `open` — refined and ready to be picked up. Default for new well-formed tickets.
-- `active` — being worked. A reconciler can derive this from live worktrees or
+- `in-progress` — being worked. A reconciler can derive this from live worktrees or
   branches; you can also pin it manually with `tix`'s `i` key.
+- `in-review` — PR open. A reconciler can derive this from an open, unmerged PR.
 - `done` — shipped. A reconciler can derive it from merged PRs containing the
   slug; you can also pin it with `d`. Sticky: a manual mark survives the next
   reconciliation pass so research/ops tickets without a PR signal can still
@@ -83,7 +84,7 @@ on a single line.
 - `cancelled` — dropped. **Terminal** — trumps every derived signal until you
   reopen it. Set/cleared with `x`.
 
-Read-only aliases: `merged` is treated as `done` everywhere (some reconcilers
+Read-only aliases: `active` and `review` fold onto `in-progress` and `in-review` (the words `linear-brief.py` uses); `merged` is treated as `done` everywhere (some reconcilers
 and PR tooling write it); the pre-migration title-case variants (`Done`,
 `Canceled`, …) likewise fold onto their lowercase status. `tix` never rewrites
 an alias — toggling `d` on a `merged` ticket flips it to `open` like any done
@@ -99,7 +100,7 @@ want statuses derived from external signals, wire your own reconciler via the
 `TIX_PRELOAD_HOOK` env var; it runs once before each TUI launch. A reference
 implementation (filesystem + git + `gh`) lives in
 [gitpancake/.dotfiles](https://github.com/gitpancake/.dotfiles) as
-`claude/scripts/ticket-status-sync.py` — derives `active` from worktrees and
+`claude/scripts/ticket-status-sync.py` — derives `in-progress` from worktrees and
 `done` from merged PRs. Fork, replace, or skip entirely.
 
 ### Priority
