@@ -6,8 +6,8 @@ on:
   pull_request:
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
+  verify:
+    runs-on: ubuntu-24.04
     strategy:
       matrix:
         python-version: ["3.8", "3.11", "3.12"]
@@ -19,3 +19,25 @@ jobs:
       - run: pip install -e . pytest ruff
       - run: ruff check src tests
       - run: pytest -q
+
+  release:
+    needs: verify
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag and release the version in pyproject.toml
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="v$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          if gh release view "$version" > /dev/null 2>&1; then
+            echo "$version is already released"
+            exit 0
+          fi
+          gh release create "$version" --target "$GITHUB_SHA" --title "$version" --generate-notes

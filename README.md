@@ -1,121 +1,138 @@
-# tix
+<p align="center">
+  <img src="docs/banner.svg" alt="tix: a terminal board for markdown tickets" width="100%">
+</p>
 
-[![PyPI](https://img.shields.io/pypi/v/tix-cli.svg)](https://pypi.org/project/tix-cli/)
-[![Python versions](https://img.shields.io/pypi/pyversions/tix-cli.svg)](https://pypi.org/project/tix-cli/)
-[![License](https://img.shields.io/pypi/l/tix-cli.svg)](https://github.com/gitpancake/tix/blob/main/LICENSE)
+<p align="center">
+  <a href="https://github.com/gitpancake/tix/actions/workflows/ci.yml"><img src="https://github.com/gitpancake/tix/actions/workflows/ci.yml/badge.svg?branch=main" alt="ci"></a>
+  <a href="https://github.com/gitpancake/tix/releases"><img src="https://img.shields.io/github/v/release/gitpancake/tix?sort=semver&label=version" alt="version"></a>
+  <a href="https://pypi.org/project/tix-cli/"><img src="https://img.shields.io/pypi/v/tix-cli.svg" alt="PyPI"></a>
+  <img src="https://img.shields.io/badge/python-3.8%2B-blue" alt="Python 3.8+">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/gitpancake/tix" alt="MIT licence"></a>
+</p>
 
-Keyboard-driven terminal ticket explorer for a tree of markdown briefs. Linear-like TUI, zero deps beyond the Python stdlib + an optional markdown pager.
+Browse a folder of markdown tickets from your terminal, with the keyboard.
 
-```
-LANES                         STATE              CTX
-◐ P1 teams-error-mapping      in-progress             74K
-○ P0 oauth-rotation-plan      open                —
-●    audit-logs-rollout       done                —
-```
+`tix` reads a tree of markdown files and shows them as a board: grouped by area, sorted by priority, filtered by status. A ticket is a file, so `grep`, `git log` and `ls` keep working on it.
 
-## Why
+- **The filesystem is the database.** There is no cache and no index. Change a file and the board reloads.
+- **Nothing but Python.** The standard library and `curses`. No packages to install beside `tix` itself.
+- **No account and no network.** It runs against a local folder.
+- **Keys you already know.** `j`/`k` to move, `/` to search, `Enter` to read, `p` to pick a ticket up.
+- **It writes only when you press a key.** Status, priority and label changes are one line of frontmatter each.
 
-- **The filesystem is the database.** A ticket *is* a markdown file. `grep`, `git log`, and `ls` all keep working.
-- **No SaaS, no auth, no network.** Runs entirely against a local tree.
-- **Linear-like keys.** `j/k`, `/` to filter, `Enter` to open, `p` to pick up into a `wt` lane.
-- **Pure reader.** tix never writes `status:` for you. If you want auto-status derivation, wire up your own preload hook (see below).
+**Contents:** [Quick start](#quick-start) · [Usage](#usage) · [Keys](#keys) · [Writing a ticket](#writing-a-ticket) · [Configuration](#configuration) · [How it works](#how-it-works) · [Hooks and other tools](#hooks-and-other-tools) · [Contributing](#contributing) · [Releases](#releases) · [Tests](#tests) · [Licence](#licence)
 
-## Install
+## Quick start
 
-```bash
+You need Python 3.8 or newer on macOS or Linux.
+
+```sh
 pipx install tix-cli
-# or, in a venv:
-pip install tix-cli
 ```
 
-Installs one console script: `tix`.
+That installs one command, `tix`. The package on PyPI is `tix-cli`.
 
-### From source
+To try it on the two sample tickets in this repo:
 
-```bash
+```sh
 git clone https://github.com/gitpancake/tix
 cd tix
+TICKETS_DIR=tests/fixtures/tickets tix
+```
+
+Press `?` for the key reference and `q` to quit.
+
+To start your own tree, make an area folder and copy the template into it:
+
+```sh
+mkdir -p ~/tickets/spikes
+cp "$(python3 -c 'import tix, pathlib; print(pathlib.Path(tix.__file__).parent / "templates" / "_TEMPLATE.md")')" \
+   ~/tickets/spikes/my-first-ticket.md
+TICKETS_DIR=~/tickets tix
+```
+
+With pipx, `python3` may not see the `tix` package. In that case copy [`src/tix/templates/_TEMPLATE.md`](src/tix/templates/_TEMPLATE.md) from the clone instead.
+
+To install from the clone:
+
+```sh
 pipx install --editable .
 ```
 
-## Quickstart
+## Usage
 
-```bash
-mkdir -p ~/.pi/agent/tickets/spikes
-cp $(python -c 'import tix, pathlib; print(pathlib.Path(tix.__file__).parent / "templates" / "_TEMPLATE.md")') \
-   ~/.pi/agent/tickets/spikes/my-first-ticket.md
-tix
+```
+tix                  browse $TICKETS_DIR
+tix <project>        browse one project's tickets and move into its code repo
+tix --mini           a narrow list for a side pane
+tix <project> --mini
 ```
 
-Or point at a project tree:
+| Form | What it does |
+| --- | --- |
+| `tix` | Opens the board on `$TICKETS_DIR`. The default is `~/.pi/agent/tickets`. It exits with an error if the folder is missing or holds no tickets. |
+| `tix <project>` | Finds the project's ticket folder, then changes into the project's git repo so `p` starts work in the right place. See [Project lookup](#project-lookup). |
+| `tix --mini` | A flat list, newest first, built for a pane as narrow as 20 columns. Done and cancelled tickets are hidden. |
 
-```bash
-tix my-project           # browses ~/.pi/agent/tickets/my-project plus
-                         # ~/.claude/tickets/my-project when both exist, and
-                         # chdirs into ~/Documents/code/my-project so pickup
-                         # (p) runs against the right repo
-TIX_CODE_DIR=~/src tix my-project   # override the code-repo lookup root
-TICKETS_DIR=./docs/tickets tix
-```
-
-For zsh users who want per-project `TICKETS_DIR` to follow `cd`, add this `chpwd` hook to `~/.zshrc`:
-
-```zsh
-autoload -U add-zsh-hook
-_tix_tickets_dir() {
-  local root base
-  root=$(git rev-parse --show-toplevel 2>/dev/null) || { unset TICKETS_DIR; return; }
-  base=${root:t}
-  if [[ -d "$HOME/.pi/agent/tickets/$base" ]]; then
-    export TICKETS_DIR="$HOME/.pi/agent/tickets/$base"
-  else
-    unset TICKETS_DIR
-  fi
-}
-add-zsh-hook chpwd _tix_tickets_dir
-_tix_tickets_dir
-```
+The board has two panes when the terminal is wide enough: the list on the left and a preview of the selected ticket on the right. It reloads by itself when a file in the tree changes.
 
 ### Mini reader
 
-For narrow sidecars (think tmux pane next to an editor):
+`tix --mini` puts work that is in progress or in review under `IN FLIGHT` and the rest under `BACKLOG`. It has fewer keys:
 
-```bash
-tix --mini              # flat reverse-chrono list, ≥20 cols
-tix my-project --mini   # same project resolution as `tix <project>`
-```
+| Key | Action |
+| --- | --- |
+| `↑` `↓` | Move |
+| `PgUp` `PgDn` `Home` `End` | Page, top, bottom |
+| `Enter` | Read the ticket in `glow`, or `$PAGER` |
+| `p` | Pick up |
+| `l` | Set or clear the label |
+| `i` `b` `d` `x` | Toggle in-progress, draft, done, cancelled |
+| `q` `Esc` | Quit |
 
-Mini surfaces a single signal — *what was filed recently, can I pick one
-up* — and gets out of the way. Done/cancelled hidden; `↑`/`↓` move, `Enter`
-opens in `glow`/`$PAGER`, `p` spawns `wt`, `l` sets/clears `label:`, `q`
-quits. No filters, no groups, no rescope — use plain `tix` for that.
+It has no search, no filter chips and no groups. Use plain `tix` for those.
 
 ## Keys
 
+Press `?` in the board for this list.
+
 | Key | Action |
-|---|---|
+| --- | --- |
 | `↑` `↓` / `j` `k` | Move |
-| `Ctrl-U` `Ctrl-D` | Half page |
-| `g` `G` | Top / bottom |
-| `Enter` `→` | Open in `glow` (or `$PAGER`) |
-| `Esc` `←` `h` | Collapse / back |
-| `/` | Filter |
-| `e` | Edit in `$EDITOR` |
-| `p` | Pickup → `wt <slug>` |
-| `i` | Pin status `in-progress` |
-| `d` | Pin status `done` |
-| `x` | Pin status `cancelled` |
-| `l` | Set/clear `label:` |
-| `m` | Move ticket to area |
-| `y` | Copy slug to clipboard |
-| `o` | Open Linear URL (if `linear:` set) |
-| `r` | Reload (re-runs preload hook if set) |
+| `PgUp` `PgDn` | Page up or down |
+| `Ctrl-U` `Ctrl-D` | Half page up or down |
+| `g` `G` | Top, bottom |
+| `Enter` `→` | Read the ticket in `glow` (or `$PAGER`), or expand a group |
+| `←` `h` | Collapse the current group |
+| `Space` | Toggle the current group |
+| `C` `z` | Collapse or expand every group |
+| `Tab` `Shift-Tab` | Next or previous status filter |
+| `1`–`9` | Jump to a status filter |
+| `/` | Search. `Enter` keeps the search, `Esc` cancels it. |
+| `s` | Pick a sort: priority (the default) or date, newest first |
+| `p` | Pick up: mark the ticket `in-progress` and run `wt <slug>` |
+| `e` | Edit the ticket in `$EDITOR` |
+| `n` | New ticket: write a description in `$EDITOR`, then hand it to `claude "/scope ..."` |
+| `N` | The same, starting from the clipboard |
+| `R` | Rescope: write notes in `$EDITOR`, then hand them to `claude "/rescope <slug> ..."` |
+| `+` `=` / `-` | Raise or lower the priority |
+| `i` | Toggle `in-progress` |
+| `b` | Toggle `draft` and `open` |
+| `d` | Toggle `done` |
+| `x` | Toggle `cancelled` |
+| `l` | Set or clear the label |
+| `m` | Move the ticket to another area |
+| `o` | Open the ticket's URL in a browser |
+| `H` | Read the ticket's handoff file, if it has one |
+| `r` | Reload |
 | `?` | Help |
-| `q` | Quit |
+| `q` `Esc` | Quit |
 
-## Schema
+Done and cancelled tickets are hidden unless you pick their filter.
 
-A ticket is a markdown file with YAML-ish line-based frontmatter:
+## Writing a ticket
+
+A ticket is a markdown file with a few lines of frontmatter on top:
 
 ```markdown
 ---
@@ -135,13 +152,19 @@ linear: PROJ-123
 - [ ] …
 ```
 
-Full contract: [`docs/ticket-schema.md`](docs/ticket-schema.md).
+Three rules cover most of it:
 
-- **Filename is the slug.** `teams-error-mapping.md`, never `PROJ-123.md`.
-- **Epic = folder.** A directory containing `_epic.md` is an epic; numbered children (`01-foo.md`, `02-bar.md`) are its stories.
-- **Status vocab is pinned:** `draft`, `open`, `in-progress`, `in-review`, `done`, `cancelled`.
+- **The filename is the slug.** `teams-error-mapping.md`, never `PROJ-123.md`.
+- **A folder with `_epic.md` in it is an epic.** Its numbered children (`01-foo.md`, `02-bar.md`) are its stories.
+- **Status is one of six words:** `draft`, `open`, `in-progress`, `in-review`, `done`, `cancelled`. Anything else shows with a `?` and lands under the `other` filter.
+
+Priority is `P0` to `P3`, or blank. The frontmatter is read line by line, so keep each value on one line.
+
+The full contract is in [`docs/ticket-schema.md`](docs/ticket-schema.md). Templates for a ticket, an epic and an epic child ship in [`src/tix/templates/`](src/tix/templates).
 
 ## Configuration
+
+Everything is set with environment variables.
 
 | Env | Default | Purpose |
 |---|---|---|
@@ -152,39 +175,138 @@ Full contract: [`docs/ticket-schema.md`](docs/ticket-schema.md).
 | `ACTIVE_LANES_FILE` | `~/.claude/active-lanes.json` | Optional sidecar map: slug → `{path, branch, repo, last_commit}`. Read by the TUI; tix never writes it. |
 | `LINEAR_WORKSPACE` | *(unset)* | Slug used to derive `linear:` URLs (`o` key) |
 | `TIX_PRELOAD_HOOK` | *(unset)* | Shell command run before launch. See below. |
-| `EDITOR` | `vi` | Used by `e` |
+| `WT_CLAUDE` | `claude --dangerously-skip-permissions` | The command `n`, `N` and `R` hand their prompt to |
+| `EDITOR` | `vi` | Used by `e`, `n`, `N` and `R`. `VISUAL` is the fallback. |
 | `PAGER` | `less` | Fallback when `glow` is absent |
 
-`TICKETS_DIR` resolves in this order: explicit env var → `~/.pi/agent/tickets`. When `TICKETS_DIR` points at a project under either `~/.pi/agent/tickets/<project>` or `~/.claude/tickets/<project>`, tix also reads the matching other-side project tree if it exists, so Pi-created and Claude-created tickets both surface. `tix <project>` resolves the primary write root (centralized `~/.pi/agent/tickets/<project>/` first, legacy centralized `~/.claude/tickets/<project>/` second, then `$TIX_CODE_DIR/<project>/.claude/tickets/`, then `./<project>/.claude/tickets/` for legacy trees), adds any other existing project roots as extra read roots, **and** chdirs into the project's git repo under `$TIX_CODE_DIR` (default `~/Documents/code`) so the pickup key (`p`) runs `wt` against the right repo. Or set `TICKETS_DIR` explicitly (e.g. via the `chpwd` hook above).
+### Project lookup
 
-## Preload hook
+`tix <project>` looks for the project's tickets in four places and uses the first that exists as the primary tree:
 
-tix doesn't write `status:` — that's deliberate. If you want statuses derived from external signals (live worktrees, feature branches, merged PRs, calendar events, anything), put a script on disk and point at it:
+1. `~/.pi/agent/tickets/<project>/`
+2. `~/.claude/tickets/<project>/`
+3. `$TIX_CODE_DIR/<project>/.claude/tickets/`
+4. `./<project>/.claude/tickets/`
 
-```bash
+Any of the others that also exist are read as extra roots, so tickets from all of them show on one board. If none exists, `tix` prints where it looked and exits 1.
+
+It then changes into `$TIX_CODE_DIR/<project>` if that is a git repo, or `./<project>` if that is one. Pick up needs this: it runs `wt` in the current repo.
+
+Without a project argument, `tix` only pairs the two home trees: if `TICKETS_DIR` points at `~/.pi/agent/tickets/<project>` or `~/.claude/tickets/<project>`, it also reads the other one when it exists.
+
+If you use zsh and want `TICKETS_DIR` to follow `cd`, add this `chpwd` hook to `~/.zshrc`:
+
+```zsh
+autoload -U add-zsh-hook
+_tix_tickets_dir() {
+  local root base
+  root=$(git rev-parse --show-toplevel 2>/dev/null) || { unset TICKETS_DIR; return; }
+  base=${root:t}
+  if [[ -d "$HOME/.pi/agent/tickets/$base" ]]; then
+    export TICKETS_DIR="$HOME/.pi/agent/tickets/$base"
+  else
+    unset TICKETS_DIR
+  fi
+}
+add-zsh-hook chpwd _tix_tickets_dir
+_tix_tickets_dir
+```
+
+## How it works
+
+```mermaid
+flowchart LR
+    args["tix [project] [--mini]"] --> main["__main__.py<br/>pick the ticket roots"]
+    main --> hook["TIX_PRELOAD_HOOK<br/>runs once, if set"]
+    hook --> load["load_tickets<br/>read every .md file"]
+    tree[("ticket tree<br/>markdown files")] --> load
+    load --> board["tui.py or mini.py<br/>draw the board"]
+    board -->|"a key you press"| tree
+    board -->|"p"| wt["wt &lt;slug&gt;"]
+    board -->|"Enter"| glow["glow or $PAGER"]
+```
+
+1. `__main__.py` reads the arguments. With a project name it finds the ticket roots and changes into the code repo. It sets `TICKETS_DIR` and `TIX_EXTRA_TICKETS_DIRS` before the board is imported.
+2. If `~/.claude/scripts/ticket-status-sync.py` exists, `tix` starts it in the background and does not wait for it. See [Hooks and other tools](#hooks-and-other-tools).
+3. If `TIX_PRELOAD_HOOK` is set, `tix` runs it as a shell command and waits up to 30 seconds. Its output is thrown away and a failure is ignored.
+4. `load_tickets` walks each root for `*.md` files. It skips `README.md`, the templates, other files that start with `_` except `_epic.md`, handoff files (`<slug>.handoff.md`) and any file whose first line starts with `moved -> `.
+5. Each file becomes a ticket. The parent folder is its group, the filename is its slug and the frontmatter gives its status, priority and label.
+6. The board draws. While it is idle it adds up the modified times of every file in the tree, and reloads when the sum changes.
+
+| File | Job |
+| --- | --- |
+| `src/tix/__main__.py` | The command line: arguments, project lookup, which board to start. |
+| `src/tix/tui.py` | The full board. Also the ticket parser, the frontmatter writer, pick up and the pager, which `mini.py` reuses. |
+| `src/tix/mini.py` | The narrow reader. |
+| `src/tix/templates/` | Starting points for a ticket, an epic and an epic child. |
+| `docs/ticket-schema.md` | The contract between `tix` and your ticket tree. |
+| `tests/` | Tests, and the two sample tickets they read. |
+| `CHANGELOG.md` | What changed in each version. |
+
+## Hooks and other tools
+
+`tix` does not work out a ticket's status from the outside world. It changes `status:` only when you press `p`, `i`, `b`, `d` or `x`. If you want status to follow your worktrees, branches or pull requests, write a script that edits the frontmatter and point `tix` at it:
+
+```sh
 export TIX_PRELOAD_HOOK=~/bin/my-status-sync
 tix
 ```
 
-The hook runs once before the TUI is drawn. Its stdout/stderr are discarded — curses is about to claim the screen, so the *next render* is the feedback, not the printed diff. The hook is best-effort: a missing or failing command never blocks launch.
+The hook runs once, before the board is drawn. The board picks up whatever it wrote.
 
-The `r` key in the TUI re-runs the hook and reloads.
+One script is found without configuration: if `~/.claude/scripts/ticket-status-sync.py` exists, `tix` runs it in the background on every launch.
 
-A reference implementation (filesystem + git + `gh`) lives in [gitpancake/.dotfiles](https://github.com/gitpancake/.dotfiles) as `claude/scripts/ticket-status-sync.py` — it derives `in-progress` from live worktrees and `done` from merged PRs. Copy it, fork it, replace it.
+These tools are optional. `tix` uses each one if it is on your `PATH`:
 
-## Optional integrations
+| Tool | Used for |
+| --- | --- |
+| `glow` | Reading a ticket. `tix` joins hard-wrapped lines and pipes the result to `glow`, wrapped at the terminal width. Without it, `$PAGER` shows the raw file. |
+| `wt` | Pick up. `p` must be pressed inside a git repo. It marks the ticket `in-progress`, fetches `origin`, fast-forwards `main` when it can, then runs `wt <slug>` with `TICKETS_DIR` set to the root the ticket came from. `wt` comes from [wt-lanes](https://github.com/gitpancake/wt-lanes). Pick up is refused on an epic: pick up its children one at a time. |
+| `claude` | `n`, `N` and `R` send what you wrote to the `/scope` and `/rescope` commands of a Claude Code setup. Those commands are not part of `tix`. Inside tmux they open in a new window. |
+| `pbpaste` or `xclip` | `N` reads the clipboard. |
+| `open` or `xdg-open` | `o` opens the ticket's URL. The URL comes from `linear:` and `LINEAR_WORKSPACE`, or from a `url:` field. |
 
-- **`wt`** — if a `wt` command is on PATH, the `p` key suspends curses, runs `git fetch && git checkout main && git merge --ff-only && wt <slug>`, then resumes.
-- **`glow`** — preferred markdown pager for ticket preview. tix reflows hard-wrapped briefs and pipes them to glow word-wrapped at the terminal width, so authored line width never causes ragged re-wrapping. Falls back to `$PAGER` (default `less`).
-- **`gh`** — used by some preload hooks (not by tix itself).
+What `tix` does not do: remote sync, accounts, a web UI, mouse support, notifications.
 
-## Non-goals
+## Contributing
 
-- No remote sync, no auth, no web UI.
-- No mouse support.
-- No notifications.
-- No bundled status reconciler — wire your own via `TIX_PRELOAD_HOOK`.
+Pull requests are welcome. A few things are fixed on purpose:
 
-## License
+- **Standard library only.** No PyYAML, no `rich`. The frontmatter parser stays line-based.
+- **No cache.** The files are the only state.
+- **The filename is the slug.** Never derive it from frontmatter.
 
-MIT.
+To add a status word, change `STATUS_META` and `FILTER_ORDER` in `src/tix/tui.py` and update `docs/ticket-schema.md`. The area names offered by `m` are the `AREAS` list in `src/tix/tui.py`.
+
+`tui.py` runs inside `curses`, so anything that prints or raises can wreck the terminal. Wrap subprocess calls in `try`/`except`.
+
+`CLAUDE.md` has the full list of invariants.
+
+## Releases
+
+Versions follow [semantic versioning](https://semver.org/). The `version` in `pyproject.toml` is the source of truth. `__version__` in `src/tix/__init__.py` repeats it, so change both.
+
+To cut a release:
+
+1. On a branch, change the version in `pyproject.toml` and `src/tix/__init__.py`, and add a section to `CHANGELOG.md`.
+2. Open a pull request with that change and merge it.
+
+When the new version lands on `main` and CI passes, the workflow creates the `v0.4.0` tag and a GitHub release. The release notes list every pull request merged since the last release. If the version did not change, nothing happens. Nobody pushes a tag by hand.
+
+A release is a named point in history. The workflow does not upload to PyPI.
+
+All releases are on the [releases page](https://github.com/gitpancake/tix/releases).
+
+## Tests
+
+```sh
+pip install -e . pytest ruff
+ruff check src tests
+pytest -q
+```
+
+The tests read the sample tickets in `tests/fixtures/tickets/` and need no network. CI runs the same commands on Python 3.8, 3.11 and 3.12 for every push to `main` and every pull request, in `.github/workflows/ci.yml`.
+
+## Licence
+
+MIT. See [`LICENSE`](LICENSE).
