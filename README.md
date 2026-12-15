@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.svg" alt="tix: a terminal board for markdown tickets" width="100%">
+  <img src="https://raw.githubusercontent.com/gitpancake/tix/main/docs/banner.svg" alt="tix: a terminal board for markdown tickets" width="100%">
 </p>
 
 <p align="center">
@@ -7,7 +7,7 @@
   <a href="https://github.com/gitpancake/tix/releases"><img src="https://img.shields.io/github/v/release/gitpancake/tix?sort=semver&label=version" alt="version"></a>
   <a href="https://pypi.org/project/tix-cli/"><img src="https://img.shields.io/pypi/v/tix-cli.svg" alt="PyPI"></a>
   <img src="https://img.shields.io/badge/python-3.8%2B-blue" alt="Python 3.8+">
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/gitpancake/tix" alt="MIT licence"></a>
+  <a href="https://github.com/gitpancake/tix/blob/main/LICENSE"><img src="https://img.shields.io/github/license/gitpancake/tix" alt="MIT licence"></a>
 </p>
 
 Browse a folder of markdown tickets from your terminal, with the keyboard.
@@ -51,7 +51,7 @@ cp "$(python3 -c 'import tix, pathlib; print(pathlib.Path(tix.__file__).parent /
 TICKETS_DIR=~/tickets tix
 ```
 
-With pipx, `python3` may not see the `tix` package. In that case copy [`src/tix/templates/_TEMPLATE.md`](src/tix/templates/_TEMPLATE.md) from the clone instead.
+With pipx, `python3` may not see the `tix` package. In that case copy [`src/tix/templates/_TEMPLATE.md`](https://github.com/gitpancake/tix/blob/main/src/tix/templates/_TEMPLATE.md) from the clone instead.
 
 To install from the clone:
 
@@ -160,7 +160,7 @@ Three rules cover most of it:
 
 Priority is `P0` to `P3`, or blank. The frontmatter is read line by line, so keep each value on one line.
 
-The full contract is in [`docs/ticket-schema.md`](docs/ticket-schema.md). Templates for a ticket, an epic and an epic child ship in [`src/tix/templates/`](src/tix/templates).
+The full contract is in [`docs/ticket-schema.md`](https://github.com/gitpancake/tix/blob/main/docs/ticket-schema.md). Templates for a ticket, an epic and an epic child ship in [`src/tix/templates/`](https://github.com/gitpancake/tix/tree/main/src/tix/templates).
 
 ## Configuration
 
@@ -309,4 +309,4 @@ The tests read the sample tickets in `tests/fixtures/tickets/` and need no netwo
 
 ## Licence
 
-MIT. See [`LICENSE`](LICENSE).
+MIT. See [`LICENSE`](https://github.com/gitpancake/tix/blob/main/LICENSE).
