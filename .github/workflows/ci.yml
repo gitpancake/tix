@@ -29,15 +29,76 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
-      - name: Tag and release the version in pyproject.toml
+      - name: Read the version in pyproject.toml
+        id: version
+        run: |
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Tag and release that version
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          version="v$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          version="v$VERSION"
           if gh release view "$version" > /dev/null 2>&1; then
             echo "$version is already released"
             exit 0
           fi
           gh release create "$version" --target "$GITHUB_SHA" --title "$version" --generate-notes
+
+  build:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      missing_from_pypi: ${{ steps.pypi.outputs.missing }}
+    steps:
+      - name: Check whether PyPI has the version
+        id: pypi
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          code="$(curl -sS --retry 3 -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/tix-cli/$VERSION/json")"
+          case "$code" in
+            200) echo "missing=false" >> "$GITHUB_OUTPUT"; echo "tix-cli $VERSION is already on PyPI" ;;
+            404) echo "missing=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "PyPI answered $code for tix-cli $VERSION"; exit 1 ;;
+          esac
+      - uses: actions/checkout@v4
+        if: steps.pypi.outputs.missing == 'true'
+        with:
+          ref: refs/tags/v${{ needs.release.outputs.version }}
+      - name: Build and check the distributions
+        if: steps.pypi.outputs.missing == 'true'
+        run: |
+          pipx run build
+          pipx run twine check --strict dist/*
+      - uses: actions/upload-artifact@v7
+        if: steps.pypi.outputs.missing == 'true'
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: needs.build.outputs.missing_from_pypi == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/tix-cli/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true

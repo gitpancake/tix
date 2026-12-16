@@ -71,7 +71,9 @@ pytest -q
 ## CI and releases
 
 - CI is `.github/workflows/ci.yml`. `verify` runs `ruff check src tests` and `pytest -q` on Python 3.8, 3.11 and 3.12. It is pinned to `ubuntu-24.04` because `ubuntu-latest` has no Python 3.8 build.
-- Its `release` job runs on `main` after `verify` passes. It reads `version` from `pyproject.toml` and, if no `v<version>` release exists, creates the tag and a GitHub release with generated notes. Cut a release by merging a PR that bumps `pyproject.toml`, `src/tix/__init__.py` and `CHANGELOG.md`. Never push a tag by hand. The job does not upload to PyPI.
+- Its `release` job runs on `main` after `verify` passes. It reads `version` from `pyproject.toml` and, if no `v<version>` release exists, creates the tag and a GitHub release with generated notes. Cut a release by merging a PR that bumps `pyproject.toml`, `src/tix/__init__.py` and `CHANGELOG.md`. Never push a tag by hand.
+- `build` and `publish` run after `release`. `build` asks PyPI whether it has the version, separately from the GitHub release check, so a failed upload is retried on the next run. It builds from the `v<version>` tag, not from the pushed commit.
+- `publish` uploads through PyPI trusted publishing, so the repo stores no token. PyPI trusts owner `gitpancake`, repo `tix`, workflow `ci.yml`, environment `pypi`. Renaming any of them breaks uploads until the publisher is changed on pypi.org. Only `publish` gets `id-token: write`; keep build steps out of it.
 - The README opens with `docs/banner.svg`. Its version badge reads the newest GitHub release.
 - The README is also the PyPI project page, which cannot resolve relative paths. Every image and link in it is an absolute URL (`raw.githubusercontent.com` for images, `github.com/.../blob/main/` for files).
 

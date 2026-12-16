@@ -293,7 +293,7 @@ To cut a release:
 
 When the new version lands on `main` and CI passes, the workflow creates the `v0.4.0` tag and a GitHub release. The release notes list every pull request merged since the last release. If the version did not change, nothing happens. Nobody pushes a tag by hand.
 
-A release is a named point in history. The workflow does not upload to PyPI.
+The same workflow then builds the package from that tag and uploads it to [PyPI](https://pypi.org/project/tix-cli/), unless PyPI already has the version. If the upload fails, rerun the failed jobs. A version on PyPI is final: it cannot be replaced, so a mistake needs a new version.
 
 All releases are on the [releases page](https://github.com/gitpancake/tix/releases).
 
