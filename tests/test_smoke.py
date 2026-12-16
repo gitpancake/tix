@@ -1,6 +1,7 @@
 """Smoke tests — no curses, no network. Verify the package imports and the
 core data shapes load from a fixture tree."""
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -17,6 +18,14 @@ def _set_tickets_dir(monkeypatch):
 def test_package_imports():
     import tix
     assert tix.__version__
+
+
+def test_package_version_matches_pyproject():
+    import tix
+    pyproject = (Path(__file__).parent.parent / "pyproject.toml").read_text(encoding="utf-8")
+    declared = re.search(r'^version = "([^"]+)"$', pyproject, re.MULTILINE)
+    assert declared
+    assert tix.__version__ == declared.group(1)
 
 
 def test_tui_default_tickets_dir_is_pi_agent(monkeypatch, tmp_path):
