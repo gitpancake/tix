@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+env:
+  BUILD_SPEC: build==1.6.1
+  TWINE_SPEC: twine==7.0.0
+
 jobs:
   verify:
     runs-on: ubuntu-24.04
@@ -20,8 +24,19 @@ jobs:
       - run: ruff check src tests
       - run: pytest -q
 
+  package:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and check the distributions
+        run: |
+          pipx run "$BUILD_SPEC"
+          pipx run "$TWINE_SPEC" check --strict dist/*
+
   release:
-    needs: verify
+    needs: [verify, package]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     concurrency:
@@ -58,17 +73,19 @@ jobs:
     outputs:
       missing_from_pypi: ${{ steps.pypi.outputs.missing }}
     steps:
-      - name: Check whether PyPI has the version
+      - name: Check whether PyPI has the wheel and the sdist
         id: pypi
         env:
           VERSION: ${{ needs.release.outputs.version }}
         run: |
-          code="$(curl -sS --retry 3 -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/tix-cli/$VERSION/json")"
+          code="$(curl -sS --retry 3 -o pypi.json -w '%{http_code}' "https://pypi.org/pypi/tix-cli/$VERSION/json")"
           case "$code" in
-            200) echo "missing=false" >> "$GITHUB_OUTPUT"; echo "tix-cli $VERSION is already on PyPI" ;;
-            404) echo "missing=true" >> "$GITHUB_OUTPUT" ;;
+            200) missing="$(jq '[.urls[].packagetype] | contains(["bdist_wheel", "sdist"]) | not' pypi.json)" ;;
+            404) missing=true ;;
             *) echo "PyPI answered $code for tix-cli $VERSION"; exit 1 ;;
           esac
+          echo "tix-cli $VERSION missing from PyPI: $missing"
+          echo "missing=$missing" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         if: steps.pypi.outputs.missing == 'true'
         with:
@@ -76,8 +93,8 @@ jobs:
       - name: Build and check the distributions
         if: steps.pypi.outputs.missing == 'true'
         run: |
-          pipx run build
-          pipx run twine check --strict dist/*
+          pipx run "$BUILD_SPEC"
+          pipx run "$TWINE_SPEC" check --strict dist/*
       - uses: actions/upload-artifact@v7
         if: steps.pypi.outputs.missing == 'true'
         with:
@@ -99,6 +116,6 @@ jobs:
         with:
           name: dist
           path: dist/
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           skip-existing: true
