@@ -4,8 +4,8 @@
 
 <p align="center">
   <a href="https://github.com/gitpancake/tix/actions/workflows/ci.yml"><img src="https://github.com/gitpancake/tix/actions/workflows/ci.yml/badge.svg?branch=main" alt="ci"></a>
-  <a href="https://github.com/gitpancake/tix/releases"><img src="https://img.shields.io/github/v/release/gitpancake/tix?sort=semver&label=version" alt="version"></a>
-  <a href="https://pypi.org/project/tix-cli/"><img src="https://img.shields.io/pypi/v/tix-cli.svg" alt="PyPI"></a>
+  <a href="https://github.com/gitpancake/tix/releases"><img src="https://img.shields.io/github/v/release/gitpancake/tix?sort=semver&label=version&color=blue" alt="version"></a>
+  <a href="https://pypi.org/project/tix-cli/"><img src="https://img.shields.io/pypi/v/tix-cli.svg?color=blue" alt="PyPI"></a>
   <img src="https://img.shields.io/badge/python-3.8%2B-blue" alt="Python 3.8+">
   <a href="https://github.com/gitpancake/tix/blob/main/LICENSE"><img src="https://img.shields.io/github/license/gitpancake/tix" alt="MIT licence"></a>
 </p>
